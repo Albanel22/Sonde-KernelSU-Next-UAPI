@@ -30,38 +30,30 @@ log "Ancien pin (build fonctionnel, UAPI 5) : $OLD_PIN"
 log "Nouveau pin (branche legacy actuelle, UAPI 6) : $NEW_PIN"
 log ""
 
-clone_at() {
-  local dest="$1" ref="$2"
-  rm -rf "$dest"
-  mkdir -p "$dest"
-  cd "$dest"
-  git init -q
-  git remote add origin "$OFFICIAL_URL"
-  git fetch --depth=1 origin "$ref" >> "$REPORT" 2>&1
-  git checkout -q FETCH_HEAD
-  cd "$WORK"
-}
+log "--- Clonage complet du dépôt (historique entier, nécessaire pour retrouver l'ancien pin) ---"
+if ! git clone "$OFFICIAL_URL" repo >> "$REPORT" 2>&1; then
+  log "❌ clonage complet impossible (réseau ou dépôt inaccessible)"
+  cd "$ROOT_DIR"
+  exit 1
+fi
+cd repo
 
-log "--- Clonage de l'ancien pin ($OLD_PIN) ---"
-if ! clone_at "old" "$OLD_PIN"; then
-  log "❌ impossible de récupérer l'ancien commit $OLD_PIN directement (fetch par SHA parfois refusé par GitHub)"
-  log "   tentative de repli : clone complet puis checkout"
-  rm -rf old; mkdir old; cd old
-  git clone "$OFFICIAL_URL" . >> "$REPORT" 2>&1
-  git checkout -q "$OLD_PIN" >> "$REPORT" 2>&1 || log "❌ échec aussi en repli, l'ancien commit est peut-être devenu inaccessible (branche réécrite)"
-  cd "$WORK"
+log ""
+log "--- Résolution des deux pins dans l'historique local ---"
+OLD_SHA=$(git rev-parse --verify "${OLD_PIN}^{commit}" 2>>"$REPORT") && log "  ancien pin résolu : $OLD_SHA" || log "  ❌ $OLD_PIN introuvable dans l'historique (commit perdu, branche réécrite, ou mauvaise référence)"
+NEW_SHA=$(git rev-parse --verify "${NEW_PIN}^{commit}" 2>>"$REPORT") && log "  nouveau pin résolu : $NEW_SHA" || log "  ❌ $NEW_PIN introuvable dans l'historique"
+log ""
+
+cd "$WORK"
+rm -rf old new
+
+if [ -n "$OLD_SHA" ]; then
+  git -C repo worktree add --detach "$WORK/old" "$OLD_SHA" >> "$REPORT" 2>&1 || log "❌ échec de l'extraction de l'ancien pin"
+fi
+if [ -n "$NEW_SHA" ]; then
+  git -C repo worktree add --detach "$WORK/new" "$NEW_SHA" >> "$REPORT" 2>&1 || log "❌ échec de l'extraction du nouveau pin"
 fi
 
-log ""
-log "--- Clonage du nouveau pin ($NEW_PIN) ---"
-clone_at "new" "$NEW_PIN" || {
-  rm -rf new; mkdir new; cd new
-  git clone --branch legacy "$OFFICIAL_URL" . >> "$REPORT" 2>&1
-  git checkout -q "$NEW_PIN" >> "$REPORT" 2>&1
-  cd "$WORK"
-}
-
-log ""
 log "=== Fichiers clés : présence et différences ==="
 
 FILES=(
@@ -78,6 +70,10 @@ for f in "${FILES[@]}"; do
   log "--- $f ---"
   OLD_F="$WORK/old/$f"
   NEW_F="$WORK/new/$f"
+  if [ ! -d "$WORK/old" ]; then
+    log "  (ancien pin indisponible, comparaison impossible)"
+    continue
+  fi
   if [ ! -f "$OLD_F" ] && [ ! -f "$NEW_F" ]; then
     log "  absent des deux côtés"
     continue
@@ -106,9 +102,13 @@ check_anchor() {
   local label="$1" pattern="$2" file_glob="$3"
   log ""
   log "--- $label ---"
-  log "  ancien pin :"
-  grep -rn "$pattern" "$WORK/old" --include="$file_glob" 2>/dev/null | sed 's/^/    /' | tee -a "$REPORT" >/dev/null
-  grep -rqn "$pattern" "$WORK/old" --include="$file_glob" 2>/dev/null && log "    ✅ trouvé" || log "    ❌ absent"
+  if [ -d "$WORK/old" ]; then
+    log "  ancien pin :"
+    grep -rn "$pattern" "$WORK/old" --include="$file_glob" 2>/dev/null | sed 's/^/    /' | tee -a "$REPORT" >/dev/null
+    grep -rqn "$pattern" "$WORK/old" --include="$file_glob" 2>/dev/null && log "    ✅ trouvé" || log "    ❌ absent"
+  else
+    log "  ancien pin : (indisponible)"
+  fi
   log "  nouveau pin :"
   grep -rn "$pattern" "$WORK/new" --include="$file_glob" 2>/dev/null | sed 's/^/    /' | tee -a "$REPORT" >/dev/null
   grep -rqn "$pattern" "$WORK/new" --include="$file_glob" 2>/dev/null && log "    ✅ trouvé" || log "    ❌ absent"
