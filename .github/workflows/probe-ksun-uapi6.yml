@@ -1,20 +1,20 @@
-name: Sonde KernelSU-Next UAPI
+name: Audit comparaison pins KernelSU-Next
 
 on:
   workflow_dispatch:
 
 jobs:
-  probe:
+  audit:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout du dépôt
         uses: actions/checkout@v4
 
-      - name: Lancer la sonde (sans compilation)
-        run: bash probe_ksun_uapi6.sh
+      - name: Lancer l'audit (sans compilation)
+        run: bash audit_ksun_official_pin_diff.sh
 
       - name: Upload du rapport
         uses: actions/upload-artifact@v4
         with:
-          name: probe-uapi6-report
+          name: audit-pin-diff-report
           path: output/
