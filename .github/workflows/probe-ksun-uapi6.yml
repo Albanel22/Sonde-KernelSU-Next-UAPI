@@ -1,0 +1,20 @@
+name: Sonde KernelSU-Next UAPI
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout du dépôt
+        uses: actions/checkout@v4
+
+      - name: Lancer la sonde (sans compilation)
+        run: bash probe_ksun_uapi6.sh
+
+      - name: Upload du rapport
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-uapi6-report
+          path: output/
