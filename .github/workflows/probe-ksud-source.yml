@@ -1,20 +1,20 @@
-name: Audit comparaison pins KernelSU-Next
+name: Sonde source ksud (protocole UAPI)
 
 on:
   workflow_dispatch:
 
 jobs:
-  audit:
+  probe:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout du dépôt
         uses: actions/checkout@v4
 
-      - name: Lancer l'audit (sans compilation)
-        run: bash audit_ksun_official_pin_diff.sh
+      - name: Lancer la sonde (sans compilation)
+        run: bash probe_ksud_source.sh
 
       - name: Upload du rapport
         uses: actions/upload-artifact@v4
         with:
-          name: audit-pin-diff-report
+          name: probe-ksud-source-report
           path: output/
